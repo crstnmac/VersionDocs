@@ -1,0 +1,27 @@
+{
+  "name": "versiondocs-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "auth:migrate": "better-auth migrate --config src/auth.ts -y",
+    "auth:generate": "better-auth generate --config src/auth.ts -y"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.0.6",
+    "better-auth": "^1.6.20",
+    "dotenv": "^17.4.2",
+    "hono": "^4.12.27",
+    "pg": "^8.22.0"
+  },
+  "devDependencies": {
+    "@better-auth/cli": "^1.4.21",
+    "@types/node": "^26.0.0",
+    "@types/pg": "^8.20.0",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3"
+  }
+}
