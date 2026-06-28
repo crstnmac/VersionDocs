@@ -1,9 +1,9 @@
-# VersionDocs macOS Production Design
+# VersionDocs Concrete Product Design
 
 **Status:** Approved architecture, pending written-spec review
 **Date:** 2026-06-28
 **Product source:** `docs/PRD.md` plus the user-supplied original Product Requirements Document
-**Launch target:** Production macOS application
+**Implementation target:** Complete macOS product in local development builds
 
 ## 1. Product Definition
 
@@ -30,7 +30,7 @@ commands to complete the normal workflow.
 
 ### 2.1 Production launch features
 
-The macOS release includes:
+The concrete macOS product includes:
 
 1. Local workspace creation and existing Git repository import.
 2. Markdown and asset file tree with create, rename, move, trash, and restore.
@@ -52,7 +52,6 @@ The macOS release includes:
     protection as the hard enforcement boundary.
 12. Offline local editing and history access.
 13. Identity-backed collaboration through the Better Auth service.
-14. Signed, notarized, automatically updateable macOS distribution.
 
 ### 2.2 Explicit exclusions
 
@@ -76,7 +75,6 @@ enterprise policy languages, or a hosted document database.
 10. The renderer cannot claim another user's identity.
 11. Secrets never enter repository data, renderer persistence, logs, command
     arguments, or crash reports.
-12. All executable and update artifacts are signed and verified.
 
 ## 4. System Architecture
 
@@ -294,7 +292,8 @@ Stable `jj` change IDs are never used alone as proof of approved content.
 
 ### 8.2 Bundled `jj`
 
-Pinned Apple Silicon and Intel `jj` binaries ship as signed Tauri sidecars.
+Pinned Apple Silicon and Intel `jj` binaries are bundled as checksummed Tauri
+sidecars. Public-release signing is deferred to §22.
 Production resolves only the bundled executable. Development may opt into a
 supported system binary.
 
@@ -509,7 +508,7 @@ Production enables a restrictive CSP:
 
 - bundled scripts/styles only;
 - required Tauri IPC endpoints;
-- approved HTTPS auth/update hosts;
+- the approved HTTPS authentication host;
 - workspace-scoped image assets and necessary safe data/blob images;
 - no remote scripts or arbitrary frames.
 
@@ -638,46 +637,39 @@ On macOS:
 - fetch/push and resolve a simulated remote race;
 - search and restore;
 - launch and edit offline;
-- reject an invalid updater signature.
 
-## 21. CI and Dependency Governance
+## 21. Development Quality Gates
 
-Pull-request CI runs:
+The repository quality suite runs locally and in pull-request CI:
 
 - formatting and linting;
 - TypeScript type checks;
 - Rust unit/integration tests;
 - renderer/server tests;
-- production builds;
+- development and optimized application builds;
 - dependency vulnerability audits;
 - secret scanning;
 - license policy checks;
 - generated schema drift checks.
 
-High or critical vulnerabilities block release. Dependencies and toolchains are
+High or critical vulnerabilities block product completion. Dependencies and toolchains are
 pinned through lockfiles and approved build-script policy. Renovation updates
 run through the same test suite.
 
-## 22. macOS Packaging and Updates
+## 22. Deferred Release Engineering
 
-Release CI builds signed Apple Silicon and Intel artifacts or a verified
-universal bundle. It bundles the matching signed `jj` sidecar, creates a DMG,
-notarizes and staples it, then verifies:
+Public distribution is intentionally outside this implementation scope. The
+concrete product runs through Tauri development and local optimized builds.
 
-- nested and top-level code signatures;
-- hardened runtime and entitlements;
-- Gatekeeper acceptance;
-- notarization ticket;
-- clean-machine installation and launch.
-
-The updater accepts only signed manifests and artifacts from the configured
-HTTPS endpoint. Releases support staged rollout. Rollback means withdrawing the
-bad manifest and publishing a higher-version fixed artifact; automatic
-downgrade is not attempted.
+Before public release, a separate approved design and plan must cover Developer
+ID signing, hardened runtime and entitlements, universal or paired architecture
+artifacts, bundled-sidecar signing, DMG creation, notarization and stapling,
+Gatekeeper verification, signed update manifests, staged rollout, rollback,
+privacy disclosures, telemetry policy, and clean-machine qualification.
 
 ## 23. Feature-to-PRD Traceability
 
-| PRD requirement | Design section | Release evidence |
+| PRD requirement | Design section | Completion evidence |
 |---|---|---|
 | Workspace create/import | §5 | Integration and E2E tests |
 | Markdown CRUD and assets | §6 | Renderer/Rust/E2E tests |
@@ -696,11 +688,10 @@ downgrade is not attempted.
 | Offline use | §14 | Offline launch E2E |
 | Unsafe path prevention | §7 | Symlink/traversal tests |
 | Hidden VCS complexity | §§1, 8, 12 | Usability acceptance |
-| Production macOS delivery | §22 | Signing/notarization checks |
 
-## 24. Release Acceptance
+## 24. Product Completion Acceptance
 
-VersionDocs is production-ready only when:
+The concrete VersionDocs product is complete only when:
 
 1. Every traceability row has passing automated evidence.
 2. Repeated forced-termination tests lose no confirmed edit.
@@ -709,13 +700,11 @@ VersionDocs is production-ready only when:
 4. Rewriting submitted content invalidates approval.
 5. A remote race cannot force-push or silently overwrite work.
 6. Local editing and recovery work without network or authentication.
-7. A clean machine can install, launch, create/import, edit, preview, diff,
-   review, merge, sync, search, restore, update, and relaunch.
+7. A fresh development environment can launch, create/import, edit, preview,
+   diff, review, merge, sync, search, restore, and relaunch.
 8. There are no unresolved high or critical dependency advisories.
-9. The app, sidecar, DMG, and updater artifacts pass signature, Gatekeeper, and
-   notarization verification.
-10. Documentation covers onboarding, backups, recovery, Git-host setup,
-    security reporting, privacy, and release rollback.
+9. Documentation covers development setup, onboarding, backups, recovery,
+   Git-host setup, and security reporting.
 
 ## 25. Delivery Workstreams
 
@@ -730,8 +719,8 @@ Implementation proceeds in this order:
    notifications.
 7. Offline identity, Keychain secrets, roles, CSP, IPC, and auth-service
    hardening.
-8. Accessibility/performance validation, CI, signed packaging, notarization,
-   updater, documentation, and clean-machine release qualification.
+8. Accessibility/performance validation, full quality gates, developer
+   documentation, and end-to-end product qualification.
 
 Each workstream must leave the app buildable and its new invariants covered.
 Later work cannot weaken an earlier safety invariant for compatibility.
