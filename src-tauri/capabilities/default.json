@@ -6,6 +6,6 @@
   "permissions": [
     "core:default",
     "opener:default",
-    "store:default"
+    "stronghold:default"
   ]
 }

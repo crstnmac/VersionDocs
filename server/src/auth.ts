@@ -2,6 +2,8 @@ import "dotenv/config";
 import { betterAuth } from "better-auth";
 import { bearer } from "better-auth/plugins";
 import { Pool } from "pg";
+import { loadConfig } from "./config.js";
+import { SOCKET_IP_HEADER } from "./client-ip.js";
 
 /**
  * Better Auth instance for VersionDocs.
@@ -14,10 +16,14 @@ import { Pool } from "pg";
  *
  * `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` are read from the environment.
  */
+export const config = loadConfig();
+
 export const auth = betterAuth({
   appName: "VersionDocs",
+  baseURL: config.authUrl,
+  secret: config.authSecret,
   database: new Pool({
-    connectionString: process.env.DATABASE_URL,
+    connectionString: config.databaseUrl,
   }),
   emailAndPassword: {
     enabled: true,
@@ -26,11 +32,15 @@ export const auth = betterAuth({
     requireEmailVerification: false,
     minPasswordLength: 8,
   },
-  trustedOrigins: [
-    "http://localhost:1420", // Vite dev server (Tauri dev)
-    "tauri://localhost",
-    "http://tauri.localhost",
-    "https://tauri.localhost",
-  ],
+  trustedOrigins: config.trustedOrigins,
+  rateLimit: {
+    enabled: true,
+    storage: "database",
+  },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [SOCKET_IP_HEADER],
+    },
+  },
   plugins: [bearer()],
 });

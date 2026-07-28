@@ -1,22 +1,17 @@
 import "dotenv/config";
 import { serve } from "@hono/node-server";
+import { getConnInfo } from "@hono/node-server/conninfo";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { auth } from "./auth.js";
-
-const ALLOWED_ORIGINS = [
-  "http://localhost:1420", // Vite dev server (Tauri dev)
-  "tauri://localhost",
-  "http://tauri.localhost",
-  "https://tauri.localhost",
-];
+import { auth, config } from "./auth.js";
+import { requestWithSocketIp } from "./client-ip.js";
 
 const app = new Hono();
 
 app.use(
   "/api/auth/*",
   cors({
-    origin: ALLOWED_ORIGINS,
+    origin: config.trustedOrigins,
     allowHeaders: ["Content-Type", "Authorization"],
     allowMethods: ["GET", "POST", "OPTIONS"],
     // The bearer plugin returns the session token in this header on sign-in;
@@ -28,11 +23,13 @@ app.use(
 );
 
 // Mount Better Auth on all of its routes.
-app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+app.on(["GET", "POST"], "/api/auth/*", (c) => {
+  const address = getConnInfo(c).remote.address;
+  return auth.handler(requestWithSocketIp(c.req.raw, address));
+});
 
 app.get("/health", (c) => c.json({ ok: true }));
 
-const port = Number(process.env.PORT ?? 8787);
-serve({ fetch: app.fetch, port }, () => {
-  console.log(`VersionDocs auth server listening on http://localhost:${port}`);
+serve({ fetch: app.fetch, port: config.port }, () => {
+  console.log(`VersionDocs auth server listening on ${config.authUrl}`);
 });

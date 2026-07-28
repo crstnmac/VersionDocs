@@ -128,6 +128,62 @@
 :root {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+
+  --vscode-foreground: var(--foreground);
+  --vscode-list-activeSelectionBackground: oklch(0.90 0.01 264);
+  --vscode-list-activeSelectionForeground: var(--foreground);
+  --vscode-list-hoverBackground: oklch(0.97 0 0);
+}
+
+.dark {
+  --vscode-list-activeSelectionBackground: oklch(0.28 0.02 264);
+  --vscode-list-hoverBackground: oklch(0.23 0 0);
+}
+
+.prose {
+  line-height: 1.75;
+}
+.prose h1 { font-size: 1.5rem; font-weight: 700; margin-top: 1.5rem; margin-bottom: 0.75rem; }
+.prose h2 { font-size: 1.25rem; font-weight: 600; margin-top: 1.25rem; margin-bottom: 0.5rem; }
+.prose h3 { font-size: 1.125rem; font-weight: 600; margin-top: 1rem; margin-bottom: 0.5rem; }
+.prose p { margin-bottom: 0.75rem; }
+.prose ul, .prose ol { margin-bottom: 0.75rem; padding-left: 1.5rem; }
+.prose li { margin-bottom: 0.25rem; }
+.prose ul { list-style-type: disc; }
+.prose ol { list-style-type: decimal; }
+.prose code { font-size: 0.875em; background: oklch(0.97 0 0); padding: 0.125rem 0.25rem; border-radius: 0.25rem; }
+.prose pre { background: oklch(0.97 0 0); padding: 1rem; border-radius: 0.5rem; overflow-x: auto; margin-bottom: 0.75rem; }
+.prose pre code { background: none; padding: 0; }
+.prose blockquote {
+  border-left: 3px solid oklch(0.87 0 0);
+  padding-left: 1rem;
+  margin-left: 0;
+  margin-bottom: 0.75rem;
+  color: oklch(0.556 0 0);
+}
+.prose a { color: oklch(0.488 0.243 264.376); text-decoration: underline; }
+.prose table { width: 100%; border-collapse: collapse; margin-bottom: 0.75rem; }
+.prose th, .prose td { border: 1px solid oklch(0.922 0 0); padding: 0.5rem; text-align: left; }
+.prose th { background: oklch(0.97 0 0); font-weight: 600; }
+.prose strong { font-weight: 600; }
+.prose hr { border: none; border-top: 1px solid oklch(0.922 0 0); margin: 1.5rem 0; }
+.prose img { max-width: 100%; border-radius: 0.5rem; }
+
+.dark .prose code { background: oklch(0.269 0 0); }
+.dark .prose pre { background: oklch(0.269 0 0); }
+.dark .prose blockquote { border-color: oklch(0.269 0 0); }
+.dark .prose th, .dark .prose td { border-color: oklch(0.269 0 0); }
+.dark .prose th { background: oklch(0.269 0 0); }
+
+.vd-preview-commentable .vd-commentable-block {
+  cursor: pointer;
+  border-radius: 0.35rem;
+  transition: background-color 120ms ease;
+}
+.vd-preview-commentable .vd-commentable-block:hover {
+  background: color-mix(in oklch, var(--primary) 8%, transparent);
+  outline: 1px dashed color-mix(in oklch, var(--primary) 35%, transparent);
+  outline-offset: 2px;
 }
 
 @layer base {

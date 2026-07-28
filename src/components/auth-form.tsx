@@ -13,7 +13,11 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
-export function AuthForm() {
+interface AuthFormProps {
+  onContinueOffline?: () => void
+}
+
+export function AuthForm({ onContinueOffline }: AuthFormProps) {
   const [mode, setMode] = useState<"signin" | "signup">("signin")
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
@@ -107,6 +111,16 @@ export function AuthForm() {
                 ? "Already have an account? Sign in"
                 : "Need an account? Sign up"}
             </button>
+            {onContinueOffline && (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={onContinueOffline}
+              >
+                Continue offline
+              </Button>
+            )}
           </CardFooter>
         </form>
       </Card>

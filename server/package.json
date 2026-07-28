@@ -5,23 +5,25 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "start": "tsx src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "test": "vitest",
     "typecheck": "tsc --noEmit",
-    "auth:migrate": "better-auth migrate --config src/auth.ts -y",
-    "auth:generate": "better-auth generate --config src/auth.ts -y"
+    "auth:migrate": "pnpm dlx @better-auth/cli@1.4.21 migrate --config src/auth.ts -y",
+    "auth:generate": "pnpm dlx @better-auth/cli@1.4.21 generate --config src/auth.ts -y"
   },
   "dependencies": {
     "@hono/node-server": "^2.0.6",
-    "better-auth": "^1.6.20",
+    "better-auth": "^1.6.22",
     "dotenv": "^17.4.2",
     "hono": "^4.12.27",
     "pg": "^8.22.0"
   },
   "devDependencies": {
-    "@better-auth/cli": "^1.4.21",
     "@types/node": "^26.0.0",
     "@types/pg": "^8.20.0",
     "tsx": "^4.22.4",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.9"
   }
 }

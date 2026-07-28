@@ -1,16 +1,14 @@
 import { appDataDir } from "@tauri-apps/api/path"
+import { invoke } from "@tauri-apps/api/core"
 import { Client, Store, Stronghold } from "@tauri-apps/plugin-stronghold"
 
 /**
  * Encrypted key/value storage backed by the Tauri Stronghold vault.
  *
- * When running outside Tauri (plain `pnpm dev` in a browser) Stronghold is
- * unavailable, so we transparently fall back to `localStorage`. The fallback is
- * NOT encrypted — it exists only so browser-based development keeps working.
+ * Browser-only development intentionally does not persist secrets. Persisting
+ * bearer tokens in localStorage would make a renderer compromise durable.
  */
 const CLIENT_NAME = "versiondocs"
-const VAULT_PASSWORD_KEY = "vault-password"
-const FALLBACK_PREFIX = "versiondocs.secure."
 
 function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
@@ -20,34 +18,13 @@ let store: Store | null = null
 let stronghold: Stronghold | null = null
 let initPromise: Promise<void> | null = null
 
-function generatePassword(): string {
-  const chars =
-    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*"
-  const buf = new Uint32Array(64)
-  crypto.getRandomValues(buf)
-  let result = ""
-  for (let i = 0; i < 64; i++) {
-    result += chars[buf[i] % chars.length]
-  }
-  return result
-}
-
 /**
  * The Stronghold vault itself is encrypted with a random password. That
- * password is persisted via the (OS-scoped) plugin-store so the same vault can
- * be reopened across launches.
+ * password is persisted in app data (not Keychain) so unlock does not
+ * trigger OS keyring permission prompts.
  */
 async function getOrCreatePassword(): Promise<string> {
-  const { load } = await import("@tauri-apps/plugin-store")
-  const secureStore = await load("versiondocs-secure.json", {
-    defaults: {},
-    autoSave: true,
-  })
-  const existing = await secureStore.get<string>(VAULT_PASSWORD_KEY)
-  if (existing) return existing
-  const password = generatePassword()
-  await secureStore.set(VAULT_PASSWORD_KEY, password)
-  return password
+  return invoke<string>("get_or_create_vault_password")
 }
 
 async function init(): Promise<void> {
@@ -72,7 +49,7 @@ async function init(): Promise<void> {
 }
 
 export async function secureGet(key: string): Promise<string | null> {
-  if (!isTauri()) return localStorage.getItem(FALLBACK_PREFIX + key)
+  if (!isTauri()) return null
   await init()
   if (!store) return null
   try {
@@ -86,7 +63,6 @@ export async function secureGet(key: string): Promise<string | null> {
 
 export async function secureSet(key: string, value: string): Promise<void> {
   if (!isTauri()) {
-    localStorage.setItem(FALLBACK_PREFIX + key, value)
     return
   }
   await init()
@@ -98,7 +74,6 @@ export async function secureSet(key: string, value: string): Promise<void> {
 
 export async function secureRemove(key: string): Promise<void> {
   if (!isTauri()) {
-    localStorage.removeItem(FALLBACK_PREFIX + key)
     return
   }
   await init()
