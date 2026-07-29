@@ -280,8 +280,9 @@ function slashCompletions(context: CompletionContext): CompletionResult | null {
   const options = slashCommands
     .filter((command) => command.label.startsWith(query) || command.detail?.toLowerCase().includes(query))
     .map((command) => ({
-      label: `/${command.label}`,
-      detail: command.detail,
+      label: command.label,
+      displayLabel: command.detail ?? command.label,
+      detail: `/${command.label}`,
       type: command.type,
       apply: (view: EditorView, _completion: Completion, from: number, to: number) => {
         view.dispatch({
@@ -296,7 +297,77 @@ function slashCompletions(context: CompletionContext): CompletionResult | null {
   return { from: match.from, options, filter: false }
 }
 
+/** Slash-command autocomplete styled to match app popovers. */
+export const slashAutocompleteTheme = EditorView.theme({
+  ".cm-tooltip": {
+    border: "1px solid var(--border)!",
+    borderRadius: "8px!",
+    backgroundColor: "var(--popover)!",
+    color: "var(--popover-foreground)!",
+    boxShadow: "0 4px 16px color-mix(in oklch, var(--foreground) 12%, transparent)!",
+    fontFamily: "var(--font-sans), system-ui, sans-serif!",
+    fontSize: "13px",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete": {
+    padding: "4px",
+    overflow: "hidden",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul": {
+    fontFamily: "var(--font-sans), system-ui, sans-serif!",
+    minWidth: "220px",
+    maxWidth: "min(320px, 90vw)",
+    maxHeight: "280px",
+    margin: "0",
+    padding: "0",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li": {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    padding: "6px 8px!",
+    margin: "0",
+    borderRadius: "6px",
+    lineHeight: "1.3",
+    cursor: "pointer",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": {
+    backgroundColor: "var(--muted)!",
+    color: "var(--foreground)!",
+  },
+  ".cm-completionLabel": {
+    flex: "1 1 auto",
+    minWidth: "0",
+    fontWeight: "500",
+    color: "var(--foreground)",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  ".cm-completionDetail": {
+    flex: "0 0 auto",
+    marginLeft: "0!",
+    fontStyle: "normal!",
+    fontSize: "11px",
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+    color: "var(--muted-foreground)!",
+    opacity: "1!",
+  },
+  ".cm-completionMatchedText": {
+    textDecoration: "none!",
+    color: "var(--primary)",
+    fontWeight: "600",
+  },
+  ".cm-tooltip.cm-completionInfo": {
+    border: "1px solid var(--border)",
+    borderRadius: "8px",
+    backgroundColor: "var(--popover)",
+    color: "var(--muted-foreground)",
+    padding: "8px 10px",
+    boxShadow: "0 4px 16px color-mix(in oklch, var(--foreground) 12%, transparent)",
+  },
+})
+
 export const markdownEditingExtensions: Extension[] = [
+  slashAutocompleteTheme,
   Prec.high(
     keymap.of([
       { key: "Mod-b", run: (view) => runFormatAction(view, "bold") },
@@ -317,5 +388,7 @@ export const markdownEditingExtensions: Extension[] = [
     override: [slashCompletions],
     activateOnTyping: true,
     icons: false,
+    closeOnBlur: true,
+    optionClass: () => "vd-slash-option",
   }),
 ]

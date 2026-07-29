@@ -13,8 +13,8 @@ import { useToast } from "@/components/toast-provider"
 import { Button } from "@/components/ui/button"
 import {
   Card,
-  CardAction,
   CardContent,
+  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 import { formatRelativeTime } from "@/lib/format"
-import type { WorkspaceSummary } from "@/lib/ipc"
+import { workspacePickRepoPath, type WorkspaceSummary } from "@/lib/ipc"
 
 interface Props {
   onSelect: (workspace: WorkspaceSummary) => void
@@ -69,24 +69,110 @@ function WorkspaceGridSkeleton() {
   return (
     <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {[0, 1, 2, 3, 4, 5].map((i) => (
-        <Card key={i}>
-          <CardHeader>
-            <div className="flex items-center gap-3">
-              <div className="size-10 shrink-0 animate-pulse rounded-lg bg-muted" />
+        <Card key={i} className="h-full gap-4 py-4">
+          <CardHeader className="flex flex-row items-start gap-3">
+            <div className="size-10 shrink-0 animate-pulse rounded-lg bg-muted" />
+            <div className="min-w-0 flex-1 space-y-2 pt-1">
               <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+              <div className="h-3 w-20 animate-pulse rounded bg-muted/70" />
             </div>
           </CardHeader>
-          <CardContent className="flex flex-col gap-2">
-            <div className="h-3 w-full animate-pulse rounded bg-muted/70" />
-            <div className="h-3 w-2/3 animate-pulse rounded bg-muted/70" />
+          <CardContent>
+            <div className="space-y-2">
+              <div className="h-3 w-full animate-pulse rounded bg-muted/70" />
+              <div className="h-3 w-2/3 animate-pulse rounded bg-muted/70" />
+            </div>
           </CardContent>
-          <CardFooter className="justify-between">
-            <div className="h-3 w-24 animate-pulse rounded bg-muted/60" />
+          <CardFooter className="mt-auto justify-between border-t pt-3">
+            <div className="h-3 w-28 animate-pulse rounded bg-muted/60" />
             <div className="h-3 w-16 animate-pulse rounded bg-muted/60" />
           </CardFooter>
         </Card>
       ))}
     </div>
+  )
+}
+
+function WorkspaceCard({
+  workspace,
+  onSelect,
+  onRemove,
+}: {
+  workspace: WorkspaceSummary
+  onSelect: (workspace: WorkspaceSummary) => void
+  onRemove: (workspace: WorkspaceSummary) => void
+}) {
+  return (
+    <Card
+      role="button"
+      tabIndex={0}
+      className="group h-full cursor-pointer gap-4 py-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={() => onSelect(workspace)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault()
+          onSelect(workspace)
+        }
+      }}
+    >
+      <CardHeader className="flex flex-row items-start gap-3">
+        <div
+          className={cn(
+            "flex size-10 shrink-0 items-center justify-center rounded-lg text-sm font-semibold",
+            avatarStyle(workspace.id),
+          )}
+        >
+          {workspaceInitials(workspace.name)}
+        </div>
+        <div className="min-w-0 flex-1 space-y-1 pt-0.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <CardTitle className="min-w-0 truncate leading-snug">
+              {workspace.name}
+            </CardTitle>
+            {workspace.isDemo && (
+              <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                Demo
+              </span>
+            )}
+          </div>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Remove ${workspace.name}`}
+          className="-mr-1.5 -mt-1.5 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+          onClick={(event) => {
+            event.stopPropagation()
+            onRemove(workspace)
+          }}
+        >
+          <Trash2 />
+        </Button>
+      </CardHeader>
+
+      <CardContent className="flex-1">
+        <CardDescription className="line-clamp-2 min-h-10 leading-relaxed">
+          {workspace.description.trim() || "No description"}
+        </CardDescription>
+      </CardContent>
+
+      <CardFooter className="mt-auto justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
+        <span
+          className="flex min-w-0 items-center gap-1.5"
+          title={workspace.repoPath}
+        >
+          <FolderGit2 className="size-3.5 shrink-0" />
+          <span className="truncate font-mono">
+            {shortenPath(workspace.repoPath)}
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
+          <Clock className="size-3.5" />
+          {formatRelativeTime(workspace.createdAt)}
+        </span>
+      </CardFooter>
+    </Card>
   )
 }
 
@@ -132,6 +218,22 @@ export function WorkspaceDashboard({ onSelect }: Props) {
       setCreateError(err instanceof Error ? err.message : "Failed to create")
     } finally {
       setCreating(false)
+    }
+  }
+
+  async function handlePickRepoPath() {
+    setCreateError(null)
+    try {
+      const selected = await workspacePickRepoPath()
+      if (!selected) return
+      setRepoPath(selected)
+      if (!name.trim()) {
+        const parts = selected.split(/[/\\]/).filter(Boolean)
+        const folder = parts[parts.length - 1] ?? ""
+        if (folder) setName(folder)
+      }
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "Failed to open folder picker")
     }
   }
 
@@ -243,7 +345,7 @@ export function WorkspaceDashboard({ onSelect }: Props) {
             <button
               type="button"
               onClick={() => setShowCreate(true)}
-              className="group flex flex-col items-start gap-2 rounded-xl border border-border bg-card p-5 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group flex flex-col items-start gap-2 rounded-lg border border-border bg-card p-5 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <Plus className="size-4" />
@@ -256,7 +358,7 @@ export function WorkspaceDashboard({ onSelect }: Props) {
             <button
               type="button"
               onClick={() => setShowImport(true)}
-              className="group flex flex-col items-start gap-2 rounded-xl border border-border bg-card p-5 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group flex flex-col items-start gap-2 rounded-lg border border-border bg-card p-5 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <FolderGit2 className="size-4" />
@@ -270,7 +372,7 @@ export function WorkspaceDashboard({ onSelect }: Props) {
               type="button"
               onClick={handleCreateDemo}
               disabled={creatingDemo}
-              className="group flex flex-col items-start gap-2 rounded-xl border border-border bg-card p-5 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
+              className="group flex flex-col items-start gap-2 rounded-lg border border-border bg-card p-5 text-left shadow-sm transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
             >
               <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <FlaskConical className="size-4" />
@@ -297,74 +399,12 @@ export function WorkspaceDashboard({ onSelect }: Props) {
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {visibleWorkspaces.map((ws) => (
-            <Card
+            <WorkspaceCard
               key={ws.id}
-              role="button"
-              tabIndex={0}
-              className="group cursor-pointer transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={() => onSelect(ws)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault()
-                  onSelect(ws)
-                }
-              }}
-            >
-              <CardHeader>
-                <div className="flex items-center gap-3">
-                  <div
-                    className={cn(
-                      "flex size-10 shrink-0 items-center justify-center rounded-lg text-sm font-semibold",
-                      avatarStyle(ws.id),
-                    )}
-                  >
-                    {workspaceInitials(ws.name)}
-                  </div>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <CardTitle className="truncate">{ws.name}</CardTitle>
-                    {ws.isDemo && (
-                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                        Demo
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <CardAction>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Remove ${ws.name}`}
-                    className="text-muted-foreground opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      setPendingDelete(ws)
-                    }}
-                  >
-                    <Trash2 />
-                  </Button>
-                </CardAction>
-              </CardHeader>
-              <CardContent>
-                <p className="line-clamp-2 min-h-10 text-sm text-muted-foreground">
-                  {ws.description.trim() || "No description"}
-                </p>
-              </CardContent>
-              <CardFooter className="justify-between gap-3 text-xs text-muted-foreground">
-                <span
-                  className="flex min-w-0 items-center gap-1.5"
-                  title={ws.repoPath}
-                >
-                  <FolderGit2 className="size-3.5 shrink-0" />
-                  <span className="truncate font-mono">
-                    {shortenPath(ws.repoPath)}
-                  </span>
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  <Clock className="size-3.5" />
-                  {formatRelativeTime(ws.createdAt)}
-                </span>
-              </CardFooter>
-            </Card>
+              workspace={ws}
+              onSelect={onSelect}
+              onRemove={setPendingDelete}
+            />
           ))}
         </div>
       )}
@@ -412,13 +452,23 @@ export function WorkspaceDashboard({ onSelect }: Props) {
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="repo-path">Repository path</Label>
-              <Input
-                id="repo-path"
-                value={repoPath}
-                onChange={(event) => setRepoPath(event.target.value)}
-                placeholder="/Users/you/Development/team-docs"
-                autoFocus
-              />
+              <div className="flex gap-2">
+                <Input
+                  id="repo-path"
+                  value={repoPath}
+                  onChange={(event) => setRepoPath(event.target.value)}
+                  placeholder="/Users/you/Development/team-docs"
+                  autoFocus
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handlePickRepoPath}
+                  disabled={creating}
+                >
+                  Browse…
+                </Button>
+              </div>
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="import-name">Workspace name</Label>

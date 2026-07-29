@@ -312,10 +312,178 @@ pub fn jj_git_import(repo_path: &Path) -> Result<(), String> {
     run_jj(repo_path, &["git", "import"])
 }
 
+pub fn git_is_available() -> bool {
+    Command::new("git")
+        .arg("--version")
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+pub fn git_is_repository(repo_path: &Path) -> bool {
+    run_git_capture(repo_path, &["rev-parse", "--is-inside-work-tree"])
+        .map(|output| output.stdout.trim() == "true")
+        .unwrap_or(false)
+}
+
+pub fn git_remote_origin_url(repo_path: &Path) -> Option<String> {
+    run_git_capture(repo_path, &["config", "--get", "remote.origin.url"])
+        .ok()
+        .map(|output| output.stdout.trim().to_string())
+        .filter(|url| !url.is_empty())
+}
+
+/// Reject remotes / helper configs that are unsafe for VersionDocs import.
+pub fn validate_repository_for_import(repo_path: &Path) -> Result<(), String> {
+    if !git_is_available() {
+        return Err("git is required to import a repository".to_string());
+    }
+    if !repo_path.is_dir() {
+        return Err("Selected path is not a directory".to_string());
+    }
+    if !git_is_repository(repo_path) {
+        return Err("Selected path is not a Git repository".to_string());
+    }
+
+    if let Ok(output) = run_git_capture(repo_path, &["remote", "-v"]) {
+        for line in output.stdout.lines() {
+            let url = line
+                .split_whitespace()
+                .nth(1)
+                .unwrap_or("")
+                .trim();
+            if url.is_empty() {
+                continue;
+            }
+            if let Err(error) = crate::sync::validate_remote_url(url) {
+                return Err(format!("Unsafe Git remote `{url}`: {error}"));
+            }
+        }
+    }
+
+    // Only local hooksPath matters. Global templates (and in-repo husky paths) must not block import.
+    if let Ok(output) = run_git_capture(
+        repo_path,
+        &["config", "--local", "--get", "core.hooksPath"],
+    ) {
+        let hooks_path = output.stdout.trim();
+        if !hooks_path.is_empty() && !hooks_path_is_safe(repo_path, hooks_path) {
+            return Err(format!(
+                "Repository sets core.hooksPath=`{hooks_path}` outside the repository, which is not allowed for import"
+            ));
+        }
+    }
+
+    let gitmodules = repo_path.join(".gitmodules");
+    if gitmodules.exists() {
+        let content = std::fs::read_to_string(&gitmodules).map_err(|e| e.to_string())?;
+        for line in content.lines() {
+            let trimmed = line.trim();
+            if let Some(url) = trimmed
+                .strip_prefix("url")
+                .and_then(|rest| rest.trim().strip_prefix('='))
+                .map(str::trim)
+            {
+                if let Err(error) = crate::sync::validate_remote_url(url) {
+                    return Err(format!("Unsafe submodule URL `{url}`: {error}"));
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn hooks_path_is_safe(repo_path: &Path, hooks_path: &str) -> bool {
+    let candidate = {
+        let raw = Path::new(hooks_path);
+        if raw.is_absolute() {
+            raw.to_path_buf()
+        } else {
+            repo_path.join(raw)
+        }
+    };
+    let Ok(repo) = repo_path.canonicalize() else {
+        return false;
+    };
+    let Ok(hooks) = candidate.canonicalize() else {
+        // Relative path that does not exist yet (e.g. `.husky`) is still in-repo.
+        return !Path::new(hooks_path).is_absolute()
+            && !hooks_path.starts_with('~')
+            && !hooks_path.contains("..");
+    };
+    hooks.starts_with(&repo)
+}
+
 fn run_jj(repo_path: &Path, args: &[&str]) -> Result<(), String> {
     run_jj_capture(repo_path, args).map(|_| ())
 }
 
 fn run_jj_capture(repo_path: &Path, args: &[&str]) -> Result<CheckedOutput, String> {
     run_checked(Path::new("jj"), args, repo_path, ProcessLimits::default())
+}
+
+fn run_git_capture(repo_path: &Path, args: &[&str]) -> Result<CheckedOutput, String> {
+    run_checked(Path::new("git"), args, repo_path, ProcessLimits::default())
+}
+
+#[cfg(test)]
+mod import_validation_tests {
+    use super::validate_repository_for_import;
+    use std::process::Command;
+    use tempfile::tempdir;
+
+    fn init_git_repo() -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempdir().unwrap();
+        let path = dir.path().to_path_buf();
+        assert!(Command::new("git").args(["init"]).current_dir(&path).status().unwrap().success());
+        assert!(Command::new("git").args(["config", "user.email", "test@example.com"]).current_dir(&path).status().unwrap().success());
+        assert!(Command::new("git").args(["config", "user.name", "Test"]).current_dir(&path).status().unwrap().success());
+        std::fs::write(path.join("README.md"), "# hi").unwrap();
+        assert!(Command::new("git").args(["add", "."]).current_dir(&path).status().unwrap().success());
+        assert!(Command::new("git").args(["commit", "-m", "init"]).current_dir(&path).status().unwrap().success());
+        (dir, path)
+    }
+
+    #[test]
+    fn accepts_plain_local_git_repo() {
+        let (_dir, path) = init_git_repo();
+        validate_repository_for_import(&path).expect("plain repo should import");
+    }
+
+    #[test]
+    fn accepts_https_origin() {
+        let (_dir, path) = init_git_repo();
+        assert!(Command::new("git").args(["remote", "add", "origin", "https://github.com/acme/docs.git"]).current_dir(&path).status().unwrap().success());
+        validate_repository_for_import(&path).expect("https origin should import");
+    }
+
+    #[test]
+    fn accepts_relative_hooks_path_inside_repo() {
+        let (_dir, path) = init_git_repo();
+        std::fs::create_dir_all(path.join(".husky")).unwrap();
+        assert!(Command::new("git").args(["config", "core.hooksPath", ".husky"]).current_dir(&path).status().unwrap().success());
+        validate_repository_for_import(&path).expect("husky-style hooksPath should import");
+    }
+
+    #[test]
+    fn rejects_absolute_hooks_path_outside_repo() {
+        let (_dir, path) = init_git_repo();
+        assert!(Command::new("git")
+            .args(["config", "--local", "core.hooksPath", "/tmp/versiondocs-evil-hooks"])
+            .current_dir(&path)
+            .status()
+            .unwrap()
+            .success());
+        let err = validate_repository_for_import(&path).unwrap_err();
+        assert!(err.contains("hooksPath"), "{err}");
+    }
+
+    #[test]
+    fn rejects_file_remote() {
+        let (_dir, path) = init_git_repo();
+        assert!(Command::new("git").args(["remote", "add", "backup", "file:///tmp/other.git"]).current_dir(&path).status().unwrap().success());
+        let err = validate_repository_for_import(&path).unwrap_err();
+        assert!(err.contains("Unsafe"), "{err}");
+    }
 }

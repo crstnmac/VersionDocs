@@ -99,31 +99,67 @@ pub fn import_workspace(
     if !vcs::jj_is_available() {
         return Err("jj (Jujutsu) is required to import a repository".to_string());
     }
+
     let canonical_repo = PathBuf::from(&repo_path)
         .canonicalize()
         .map_err(|error| format!("Failed to resolve repository path: {error}"))?;
-    if !canonical_repo.is_dir() || !canonical_repo.join(".git").exists() {
-        return Err("Selected path is not a Git repository".to_string());
-    }
-    if !canonical_repo.join(".jj").exists() {
+
+    vcs::validate_repository_for_import(&canonical_repo)?;
+
+    let created_jj = !canonical_repo.join(".jj").exists();
+    if created_jj {
         vcs::jj_git_init_colocated(&canonical_repo)
             .map_err(|error| format!("Failed to initialize Jujutsu: {error}"))?;
     }
 
+    // Sync existing Git history into jj via the Rust process/vcs layer.
+    if let Err(error) = vcs::jj_git_import(&canonical_repo) {
+        if created_jj {
+            let _ = fs::remove_dir_all(canonical_repo.join(".jj"));
+        }
+        return Err(format!("Failed to import Git history into Jujutsu: {error}"));
+    }
+
+    let git_remote_url = vcs::git_remote_origin_url(&canonical_repo);
+    if let Some(remote) = git_remote_url.as_deref() {
+        if let Err(error) = crate::sync::validate_remote_url(remote) {
+            if created_jj {
+                let _ = fs::remove_dir_all(canonical_repo.join(".jj"));
+            }
+            return Err(format!("Unsafe origin remote: {error}"));
+        }
+    }
+
     let id = uuid::Uuid::new_v4().to_string();
     let versiondocs_dir = canonical_repo.join(".versiondocs");
-    fs::create_dir_all(versiondocs_dir.join("reviews").join("events"))
-        .map_err(|error| format!("Failed to create VersionDocs metadata: {error}"))?;
+    let created_versiondocs = !versiondocs_dir.exists();
+    if let Err(error) = fs::create_dir_all(versiondocs_dir.join("reviews").join("events")) {
+        if created_jj {
+            let _ = fs::remove_dir_all(canonical_repo.join(".jj"));
+        }
+        return Err(format!("Failed to create VersionDocs metadata: {error}"));
+    }
+
     let workspace_json = serde_json::json!({
         "id": &id,
         "name": &name,
         "description": &description,
         "members": [],
-        "gitRemoteUrl": serde_json::Value::Null,
+        "gitRemoteUrl": git_remote_url,
     });
-    let metadata = serde_json::to_string_pretty(&workspace_json)
-        .map_err(|error| format!("Failed to serialize workspace metadata: {error}"))?;
-    crate::persistence::atomic_write(&versiondocs_dir.join("workspace.json"), &metadata, None)?;
+    let metadata = match serde_json::to_string_pretty(&workspace_json) {
+        Ok(value) => value,
+        Err(error) => {
+            rollback_import(&canonical_repo, created_jj, created_versiondocs);
+            return Err(format!("Failed to serialize workspace metadata: {error}"));
+        }
+    };
+    if let Err(error) =
+        crate::persistence::atomic_write(&versiondocs_dir.join("workspace.json"), &metadata, None)
+    {
+        rollback_import(&canonical_repo, created_jj, created_versiondocs);
+        return Err(error);
+    }
 
     let summary = WorkspaceSummary {
         id,
@@ -134,8 +170,20 @@ pub fn import_workspace(
         is_demo: None,
         demoschema_version: None,
     };
-    Storage::open(app_data_dir)?.insert_workspace(&summary)?;
+    if let Err(error) = Storage::open(app_data_dir)?.insert_workspace(&summary) {
+        rollback_import(&canonical_repo, created_jj, created_versiondocs);
+        return Err(error);
+    }
     Ok(summary)
+}
+
+fn rollback_import(repo_path: &PathBuf, created_jj: bool, created_versiondocs: bool) {
+    if created_jj {
+        let _ = fs::remove_dir_all(repo_path.join(".jj"));
+    }
+    if created_versiondocs {
+        let _ = fs::remove_dir_all(repo_path.join(".versiondocs"));
+    }
 }
 
 pub fn create_demo_workspace(app_data_dir: &PathBuf) -> Result<WorkspaceSummary, String> {
@@ -173,11 +221,7 @@ pub fn get_workspace(
         Vec::new()
     };
 
-    let git_remote_url = if repo_path.join(".git").join("config").exists() {
-        get_git_remote(&repo_path)
-    } else {
-        None
-    };
+    let git_remote_url = vcs::git_remote_origin_url(&repo_path);
 
     Ok(crate::types::WorkspaceDetail {
         id: summary.id.clone(),
@@ -191,26 +235,6 @@ pub fn get_workspace(
         is_demo: summary.is_demo,
         demoschema_version: summary.demoschema_version,
     })
-}
-
-fn get_git_remote(repo_path: &PathBuf) -> Option<String> {
-    std::process::Command::new("git")
-        .args([
-            "-C",
-            &repo_path.to_string_lossy(),
-            "config",
-            "--get",
-            "remote.origin.url",
-        ])
-        .output()
-        .ok()
-        .and_then(|o| {
-            if o.status.success() {
-                Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
-            } else {
-                None
-            }
-        })
 }
 
 pub fn delete_workspace(app_data_dir: &PathBuf, workspace_id: &str) -> Result<(), String> {

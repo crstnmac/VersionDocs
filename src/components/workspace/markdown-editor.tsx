@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import CodeMirror from "@uiw/react-codemirror"
 import { EditorSelection } from "@codemirror/state"
 import { EditorView, keymap } from "@codemirror/view"
-import { search, searchKeymap, openSearchPanel } from "@codemirror/search"
+import { search, searchKeymap, openSearchPanel, closeSearchPanel, searchPanelOpen } from "@codemirror/search"
 import { EditorToolbar } from "@/components/workspace/editor-toolbar"
 import { EditorBubbleMenu } from "@/components/workspace/editor-bubble-menu"
 import { DocumentOutline } from "@/components/workspace/document-outline"
@@ -11,6 +11,10 @@ import {
   liveMarkdownPreview,
   markdownLanguageSupport,
 } from "@/lib/codemirror-live-markdown"
+import {
+  createEditorSearchPanel,
+  editorSearchTheme,
+} from "@/lib/codemirror-search-panel"
 import { documentWriteAsset } from "@/lib/ipc"
 import { ListTree, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -46,25 +50,6 @@ const theme = EditorView.theme({
   },
   ".cm-activeLine": {
     backgroundColor: "color-mix(in oklch, var(--muted) 45%, transparent)",
-  },
-  ".cm-tooltip-autocomplete": {
-    border: "1px solid var(--border)",
-    borderRadius: "8px",
-    backgroundColor: "var(--popover)",
-    color: "var(--popover-foreground)",
-    overflow: "hidden",
-  },
-  ".cm-tooltip-autocomplete ul li": {
-    padding: "4px 10px",
-  },
-  ".cm-tooltip-autocomplete ul li[aria-selected]": {
-    backgroundColor: "var(--muted)",
-    color: "var(--foreground)",
-  },
-  ".cm-panels": {
-    backgroundColor: "var(--muted)",
-    color: "var(--foreground)",
-    borderBottom: "1px solid var(--border)",
   },
 })
 
@@ -121,8 +106,12 @@ export function MarkdownEditor({
     () => [
       markdownLanguageSupport(),
       theme,
+      editorSearchTheme,
       EditorView.lineWrapping,
-      search({ top: true }),
+      search({
+        top: true,
+        createPanel: createEditorSearchPanel,
+      }),
       keymap.of([
         ...searchKeymap,
         {
@@ -181,7 +170,11 @@ export function MarkdownEditor({
           size="icon-xs"
           variant="ghost"
           title="Find in file"
-          onClick={() => view && openSearchPanel(view)}
+          onClick={() => {
+            if (!view) return
+            if (searchPanelOpen(view.state)) closeSearchPanel(view)
+            else openSearchPanel(view)
+          }}
         >
           <Search className="h-3.5 w-3.5" />
         </Button>

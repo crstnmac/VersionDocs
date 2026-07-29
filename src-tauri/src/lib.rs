@@ -107,6 +107,37 @@ fn workspace_import(
     workspace::import_workspace(&dir, repo_path, name, description)
 }
 
+/// Open the native system folder picker and return the selected repository path.
+/// Uses the non-blocking dialog API so Cancel cannot deadlock the UI thread.
+#[tauri::command]
+async fn workspace_pick_repo_path(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use std::sync::mpsc::sync_channel;
+    use tauri_plugin_dialog::DialogExt;
+
+    let (tx, rx) = sync_channel(1);
+    app.dialog()
+        .file()
+        .set_title("Select Git Repository")
+        .pick_folder(move |folder| {
+            let _ = tx.send(folder);
+        });
+
+    let folder = tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|error| format!("Folder picker task failed: {error}"))?
+        .map_err(|error| format!("Folder picker closed unexpectedly: {error}"))?;
+
+    match folder {
+        Some(path) => {
+            let resolved = path
+                .into_path()
+                .map_err(|error| format!("Failed to resolve selected folder: {error}"))?;
+            Ok(Some(resolved.to_string_lossy().to_string()))
+        }
+        None => Ok(None),
+    }
+}
+
 #[tauri::command]
 fn workspace_get(app: tauri::AppHandle, id: String) -> Result<WorkspaceDetail, String> {
     let dir = get_app_data_dir(&app)?;
@@ -937,6 +968,7 @@ fn notification_mark_read(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             // Per-install random salt (written on first run), not a hardcoded
             // application-wide salt. Existing vaults encrypted with the old
@@ -956,6 +988,7 @@ pub fn run() {
             workspace_create,
             workspace_create_demo,
             workspace_import,
+            workspace_pick_repo_path,
             workspace_get,
             workspace_members_set,
             workspace_delete,

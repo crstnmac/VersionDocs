@@ -79,6 +79,10 @@ export async function workspaceImport(
   return invoke("workspace_import", { repoPath, name, description })
 }
 
+export async function workspacePickRepoPath(): Promise<string | null> {
+  return invoke("workspace_pick_repo_path")
+}
+
 export async function workspaceGet(id: string): Promise<WorkspaceDetail> {
   return invoke("workspace_get", { id })
 }
